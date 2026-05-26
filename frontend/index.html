@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeonBridge KVM</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>NeonBridge KVM</h1>
+      <p id="modeLine">Loading...</p>
+    </div>
+    <form action="/logout" method="post"><button>Logout</button></form>
+  </header>
+
+  <main class="layout">
+    <section class="viewer-panel">
+      <div class="viewer-toolbar">
+        <button id="lockBtn">Lock Input</button>
+        <button id="stopBtn" class="danger">Emergency Stop</button>
+        <button id="resetStopBtn">Reset Stop</button>
+      </div>
+      <div id="simScreen" class="virtual-screen" tabindex="0">
+        <div class="screen-window">
+          <span id="screenStatus" class="status-dot"></span>
+          <h2 id="screenTitle">Virtual screen</h2>
+          <p id="screenBody">Loading simulator...</p>
+        </div>
+      </div>
+      <img id="videoStream" class="video-stream" src="/video.mjpg" alt="KVM video stream">
+    </section>
+
+    <section class="side-panel">
+      <div class="panel">
+        <h2>AI Monitor</h2>
+        <div class="row">
+          <button id="aiEnableBtn">Enable</button>
+          <button id="aiDisableBtn">Disable</button>
+          <button id="analyzeBtn">Analyze Now</button>
+        </div>
+        <pre id="aiStatus"></pre>
+      </div>
+
+      <div class="panel">
+        <h2>Pending Approvals</h2>
+        <div id="approvals"></div>
+      </div>
+
+      <div id="simulatorPanel" class="panel">
+        <h2>Simulator</h2>
+        <select id="scenarioSelect"></select>
+        <button id="scenarioBtn">Switch Scenario</button>
+        <button id="resetSimBtn">Reset</button>
+        <h3>Virtual HID Log</h3>
+        <pre id="hidLog"></pre>
+      </div>
+    </section>
+
+    <section class="wide-panel">
+      <div class="panel">
+        <h2>Notifications</h2>
+        <button id="testNotifyBtn">Send Test</button>
+        <pre id="notifications"></pre>
+      </div>
+      <div class="panel">
+        <h2>Audit Log</h2>
+        <pre id="audit"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

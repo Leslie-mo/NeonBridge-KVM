@@ -1,0 +1,17 @@
+[Unit]
+Description=NeonBridge KVM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/neonbridge-kvm
+EnvironmentFile=/opt/neonbridge-kvm/.env
+ExecStart=/opt/neonbridge-kvm/.venv/bin/uvicorn backend.app.main:app --host ${HOST} --port ${PORT}
+Restart=on-failure
+RestartSec=5
+User=pi
+Group=pi
+
+[Install]
+WantedBy=multi-user.target
