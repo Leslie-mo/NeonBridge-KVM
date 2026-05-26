@@ -11,7 +11,7 @@ This project does not install an agent on the target laptop. It does not impleme
 - Raspberry Pi mode placeholders for `/dev/video0`, `/dev/hidg0`, and `/dev/hidg1`.
 - Optional AI monitor with mock and OpenAI-compatible providers.
 - Approval workflow for approve, reject, dry-run, and execute.
-- Mock, webhook, Telegram, and SMTP email notification providers with rate limiting.
+- Mock, generic webhook, Discord webhook, WeChat webhook, generic SMS webhook, Telegram, and SMTP email notification providers with rate limiting.
 - Responsive browser dashboard.
 
 ## Local Simulation Runbook
@@ -38,6 +38,53 @@ Set `APP_MODE=simulation` in `.env`. Use the Simulator panel to switch scenarios
 - `network_disconnected`
 
 Click `Analyze Now` to run the mock AI analysis. Review the pending approval task, then approve, reject, dry-run, or execute it. In simulation mode, approved actions write to the virtual HID log instead of any device. Use `Send Test` in Notifications to test the active provider.
+
+## Background AI Notifications
+
+NeonBridge can monitor in the background and notify you when you are not connected to the dashboard. The background monitor still only creates approval tasks. It does not approve or execute KVM input by itself.
+
+Example local configuration:
+
+```env
+AI_ENABLED=true
+AI_PROVIDER=mock
+AI_BACKGROUND_MONITOR_ENABLED=true
+AI_MONITOR_INTERVAL_SECONDS=300
+AI_NOTIFY_ONLY_WHEN_NO_CLIENTS=true
+
+NOTIFICATIONS_ENABLED=true
+NOTIFICATION_PROVIDER=mock
+MAX_NOTIFICATIONS_PER_HOUR=10
+```
+
+Use one notification provider at a time:
+
+```env
+NOTIFICATION_PROVIDER=discord
+DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/change-me/change-me
+```
+
+```env
+NOTIFICATION_PROVIDER=email
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=alerts@example.com
+SMTP_PASSWORD=change-me
+SMTP_TO=you@example.com
+```
+
+```env
+NOTIFICATION_PROVIDER=wechat
+WECHAT_WEBHOOK_URL=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=change-me
+```
+
+```env
+NOTIFICATION_PROVIDER=sms
+SMS_WEBHOOK_URL=https://sms-gateway.example.com/send
+SMS_TO=+15551234567
+```
+
+The SMS provider is intentionally generic. Point `SMS_WEBHOOK_URL` at your own SMS gateway or automation service. NeonBridge sends JSON with `to`, `message`, and `source`.
 
 ## Raspberry Pi Production Runbook
 
@@ -88,7 +135,7 @@ Copy `.env.example` to `.env`. Important values:
 - `AI_PROVIDER=mock | openai`
 - `AI_API_KEY`
 - `NOTIFICATIONS_ENABLED`
-- `NOTIFICATION_PROVIDER=mock | webhook | telegram | email`
+- `NOTIFICATION_PROVIDER=mock | webhook | discord | wechat | sms | telegram | email`
 
 Generate a password hash from a Python shell:
 

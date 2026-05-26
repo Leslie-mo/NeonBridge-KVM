@@ -1,4 +1,5 @@
 from pathlib import Path
+import asyncio
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
@@ -8,13 +9,17 @@ from .ai.monitor import AIMonitor
 from .approval import ApprovalStore
 from .audit import AuditLog
 from .auth import AuthManager
+from .client_tracker import ClientTracker
 from .config import settings
 from .hid.virtual_hid import VirtualHID
 from .notifications.base import NotificationRateLimiter
+from .notifications.discord import DiscordWebhookNotificationProvider
 from .notifications.email import EmailNotificationProvider
 from .notifications.mock import MockNotificationProvider
+from .notifications.sms import SmsWebhookNotificationProvider
 from .notifications.telegram import TelegramNotificationProvider
 from .notifications.webhook import WebhookNotificationProvider
+from .notifications.wechat import WeChatWebhookNotificationProvider
 from .simulator.virtual_screen import VirtualScreen
 from .video import BOUNDARY, VideoService
 from .websocket_input import KVMInput
@@ -34,11 +39,19 @@ kvm_input = KVMInput(settings, audit, virtual_hid)
 approvals = ApprovalStore(audit, kvm_input)
 video = VideoService(settings, screen)
 rate_limiter = NotificationRateLimiter(settings)
+client_tracker = ClientTracker()
+background_task: asyncio.Task | None = None
 
 
 def build_notifier():
     if settings.notification_provider == "webhook":
         return WebhookNotificationProvider(settings.webhook_url)
+    if settings.notification_provider == "discord":
+        return DiscordWebhookNotificationProvider(settings.discord_webhook_url)
+    if settings.notification_provider == "wechat":
+        return WeChatWebhookNotificationProvider(settings.wechat_webhook_url)
+    if settings.notification_provider == "sms":
+        return SmsWebhookNotificationProvider(settings.sms_webhook_url, settings.sms_to)
     if settings.notification_provider == "telegram":
         return TelegramNotificationProvider(settings.telegram_bot_token, settings.telegram_chat_id)
     if settings.notification_provider == "email":
@@ -54,6 +67,30 @@ def build_notifier():
 
 notifier = build_notifier()
 ai_monitor = AIMonitor(settings, audit, approvals, notifier, rate_limiter)
+
+
+async def background_monitor_loop():
+    interval = max(30, settings.ai_monitor_interval_seconds)
+    while True:
+        try:
+            await ai_monitor.background_tick(screen.state(), client_tracker.count())
+        except Exception as exc:
+            audit.record("ai_background_error", {"error": str(exc)})
+        await asyncio.sleep(interval)
+
+
+@app.on_event("startup")
+async def startup_event():
+    global background_task
+    if settings.ai_background_monitor_enabled:
+        background_task = asyncio.create_task(background_monitor_loop())
+        audit.record("ai_background_started", {"interval_seconds": max(30, settings.ai_monitor_interval_seconds)})
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    if background_task:
+        background_task.cancel()
 
 
 def current_user(request: Request) -> str:
@@ -133,6 +170,8 @@ async def ws_input(websocket: WebSocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
+    client_tracker.connect()
+    audit.record("websocket_connect", {"active_clients": client_tracker.count()}, username)
     try:
         while True:
             event = await websocket.receive_json()
@@ -150,11 +189,13 @@ async def ws_input(websocket: WebSocket):
         audit.record("websocket_disconnect", {}, username)
     except Exception as exc:
         await websocket.send_json({"ok": False, "error": str(exc)})
+    finally:
+        client_tracker.disconnect()
 
 
 @app.get("/api/mode")
 async def api_mode(user: str = Depends(current_user)):
-    return {"mode": settings.app_mode, **kvm_input.status()}
+    return {"mode": settings.app_mode, "active_clients": client_tracker.count(), **kvm_input.status()}
 
 
 @app.get("/api/audit")
@@ -164,7 +205,7 @@ async def api_audit(user: str = Depends(current_user)):
 
 @app.get("/api/ai/status")
 async def api_ai_status(user: str = Depends(current_user)):
-    return ai_monitor.status()
+    return {**ai_monitor.status(), "active_clients": client_tracker.count()}
 
 
 @app.post("/api/ai/analyze-now")
